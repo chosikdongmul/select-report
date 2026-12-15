@@ -208,7 +208,7 @@ function setFiles(k, list) {
   files[k] = list.filter(f => EXT.test(f.name));
   const root = (list[0] && (list[0].webkitRelativePath || list[0]._rel || '').split('/')[0]) || '선택한 폴더';
   $('v-' + k).textContent = files[k].length.toLocaleString() + '장';
-  $('s-' + k).textContent = root + ' · 사진 파일 ' + files[k].length.toLocaleString() + '개' + (list.length > files[k].length ? ` (그 밖의 파일 ${(list.length - files[k].length).toLocaleString()}개는 건너뜀)` : '');
+  $('s-' + k).textContent = root + ' · ' + files[k].length.toLocaleString() + '장';
   $('pk-' + k).classList.add('done');
   $('go').disabled = !(files.o.length && files.s.length);
   if (!$('go').disabled) $('msg').textContent = '준비됐어요. 분석하기를 누르세요.';
@@ -285,7 +285,7 @@ $('go').addEventListener('click', async () => {
   for (const y of ys) { const o = document.createElement('option'); o.value = y; o.textContent = `${y}년 (${yc[y].toLocaleString()}장)`; $('yr').append(o) }
   if (ys.length > 1) { const o = document.createElement('option'); o.value = 'all'; o.textContent = '전체'; $('yr').append(o) }
   $('yr').value = best || 'all';
-  $('msg').textContent = `완료. 촬영본 ${O.length.toLocaleString()}개, 셀렉본 ${Sx.length.toLocaleString()}개를 읽었어요.`;
+  $('msg').textContent = `완료. 촬영본 ${O.length.toLocaleString()}장, 셀렉본 ${Sx.length.toLocaleString()}장`;
   $('go').disabled = false; $('res').hidden = false;
   await render();
   $('res').scrollIntoView({ behavior: 'smooth' });
@@ -453,10 +453,9 @@ async function render() {
     const s = document.createElement('span'); s.textContent = lab; d.append(b, s); $('sum').append(d);
   }
   const notes = [];
-  if (UNMATCH) notes.push(`셀렉본 ${fmt(SELFILES)}개 중 ${fmt(UNMATCH)}개는 촬영본에서 짝을 못 찾았어요.`);
-  if (UNREAD) notes.push(`촬영 시각을 읽을 수 없는 촬영본 ${fmt(UNREAD)}개는 뺐어요.`);
-  notes.push('같은 장면의 RAW와 JPG는 한 장으로 세요.');
-  $('note').textContent = notes.join(' ');
+  if (UNREAD) notes.push(`촬영본 ${fmt(UNREAD)}장`);
+  if (UNMATCH) notes.push(`셀렉본 ${fmt(UNMATCH)}장`);
+  $('note').textContent = notes.length ? '오류: ' + notes.join(', ') : '';
   URLS.forEach(u => URL.revokeObjectURL(u)); BLOBS = []; URLS = [];
   const grid = $('grid'); grid.innerHTML = '';
   for (let i = 0; i < PAGES.length; i++) {
