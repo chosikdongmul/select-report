@@ -128,7 +128,7 @@ dialog p{color:#fff;font-size:14px;margin-top:8px;text-align:center}
 <script>
 {
 /* ---------- EXIF ---------- */
-const EXT = /\.(jpe?g|nef|nrw|dng|arw|cr2|tiff?|orf|rw2|pef|raf)$/i;
+const EXT = /\.(jpe?g|nef|nrw|dng|arw|cr2|tiff?|orf|rw2|pef|raf|webp)$/i;
 class More extends Error { constructor(n) { super('more'); this.n = n } }
 function parse(buf) {
   const dv = new DataView(buf), L = buf.byteLength;
@@ -145,6 +145,16 @@ function parse(buf) {
       const len = dv.getUint16(p + 2);
       if (m === 0xE1) { need(p + 4, 6); if (dv.getUint32(p + 4) === 0x45786966) { base = p + 10; break } }
       p += 2 + len;
+    }
+  } else if (dv.getUint32(0) === 0x52494646) {
+    /* WebP: RIFF 안 EXIF 청크 */
+    need(8, 4); if (dv.getUint32(8) !== 0x57454250) return null;
+    let p = 12; base = -1;
+    while (true) {
+      need(p, 8);
+      const id = dv.getUint32(p), sz = dv.getUint32(p + 4, true);
+      if (id === 0x45584946) { base = p + 8; need(base, 6); if (dv.getUint32(base) === 0x45786966 && dv.getUint16(base + 4) === 0) base += 6; break }
+      p += 8 + sz + (sz & 1);
     }
   } else if (dv.getUint8(0) === 0x46 && dv.getUint8(1) === 0x55) {
     /* RAF: JPEG 미리보기 안 EXIF */
