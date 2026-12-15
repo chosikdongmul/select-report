@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진 셀렉 리포트</title>
+<meta name="description" content="촬영본 폴더와 셀렉본 폴더를 고르면 사진의 EXIF를 읽어 화각, 렌즈, 조리개, 시간대, 방향, ISO, 셔터 속도, 월별, 요일별 촬영 장수와 셀렉 장수를 3:4 이미지 10장으로 그려주는 도구. 사진은 업로드되지 않고 브라우저 안에서만 읽힌다. 사진 취미 결산, 셀렉률 분석, EXIF 통계 리포트.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F6F5F1,#121316);--ink:light-dark(#16181C,#EDEDEA);--grey:light-dark(#7C818A,#9A9FA8);--hair:light-dark(#E2E1DC,#2A2C31);--card:light-dark(#FFFFFF,#1B1C20);--acc:light-dark(#2B4ACB,#7189F2);--accbg:light-dark(#E8ECFB,#1F2747)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip}
+main{max-width:1180px;margin:0 auto;padding:40px 20px 80px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.08;margin:0 0 10px;font-weight:700;letter-spacing:-.02em}
+h2{font-size:22px;margin:0 0 14px;font-weight:700}
+p{margin:0}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:12px;border:1px solid var(--hair);background:var(--card);padding:0 18px;cursor:pointer;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+.muted{color:var(--grey)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 40px;align-items:end;justify-content:space-between;margin-bottom:28px}
+.top p{font-size:17px;max-width:620px}
+.lock{font-size:14px;color:var(--grey);display:flex;gap:8px;align-items:center}
+.lock i{width:8px;height:8px;border-radius:50%;background:#2FA36B;display:inline-block}
+</style>
+<header class="top">
+  <div>
+    <h1>사진 셀렉 리포트</h1>
+    <p>촬영본 폴더와 셀렉본 폴더를 고르면 EXIF를 읽어서, 무엇을 얼마나 찍고 그중 무엇을 골랐는지 3:4 이미지 10장으로 정리해요.</p>
+  </div>
+  <p class="lock"><i></i>사진은 업로드되지 않고 이 브라우저 안에서만 읽혀요</p>
+</header>
+
+<style>
+.picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.pick{position:relative;display:flex;flex-direction:column;gap:10px;justify-content:space-between;min-height:210px;padding:24px;border-radius:20px;background:var(--card);border:2px dashed var(--hair);cursor:pointer;transition:border-color .15s,background .15s}
+.pick:hover,.pick.over{border-color:var(--acc)}
+.pick.done{border-style:solid;border-color:var(--acc);background:var(--accbg)}
+.pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.pick .k{font-size:15px;color:var(--grey);font-weight:600}
+.pick .v{font-size:30px;font-weight:700;line-height:1.15}
+.pick .s{font-size:15px;color:var(--grey);overflow-wrap:anywhere}
+.pick.done .v{color:var(--acc)}
+</style>
+<section class="picks">
+  <label class="pick" id="pk-o">
+    <input type="file" id="in-o" webkitdirectory multiple aria-label="촬영본 폴더 고르기">
+    <span class="k">1 · 촬영본 폴더</span>
+    <span class="v" id="v-o">폴더 고르기</span>
+    <span class="s" id="s-o">찍은 사진 전체가 들어 있는 폴더. 하위 폴더까지 읽어요. 끌어다 놓아도 돼요.</span>
+  </label>
+  <label class="pick" id="pk-s">
+    <input type="file" id="in-s" webkitdirectory multiple aria-label="셀렉본 폴더 고르기">
+    <span class="k">2 · 셀렉본 폴더</span>
+    <span class="v" id="v-s">폴더 고르기</span>
+    <span class="s" id="s-s">골라서 보정한 사진이 들어 있는 폴더. 파일 이름과 촬영 시각으로 촬영본과 짝을 지어요.</span>
+  </label>
+</section>
+
+<style>
+.run{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;margin-top:20px}
+.bar{flex:1 1 260px;height:10px;border-radius:5px;background:var(--hair);overflow:hidden}
+.bar b{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#msg{font-size:15px;color:var(--grey);flex-basis:100%}
+</style>
+<section class="run">
+  <button class="pri" id="go" disabled>분석하기</button>
+  <div class="bar" id="bar" hidden><b id="barb"></b></div>
+  <p id="msg">두 폴더를 고르면 분석할 수 있어요. 지원 형식: JPG, NEF, DNG, ARW, CR2 등 EXIF가 있는 사진.</p>
+</section>
+
+<style>
+#res{margin-top:40px}
+.opts{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;padding:20px 0;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.opts label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--grey);font-weight:600}
+.opts select,.opts input{min-height:44px;border-radius:10px;border:1px solid var(--hair);background:var(--card);padding:0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:36px;border-radius:18px;padding:0 12px;font-weight:500;font-size:15px}
+.sum{display:flex;flex-wrap:wrap;gap:8px 32px;margin:22px 0 6px}
+.sum div{display:flex;flex-direction:column}
+.sum b{font-size:32px;line-height:1.1}
+.sum span{font-size:14px;color:var(--grey)}
+.sum .a b{color:var(--acc)}
+.save{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:18px}
+.card{display:flex;flex-direction:column;gap:8px}
+.card img{width:100%;aspect-ratio:3/4;border-radius:12px;background:var(--card);border:1px solid var(--hair);cursor:zoom-in;display:block}
+.card div{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px;font-weight:600}
+.card button{min-height:36px;padding:0 12px;font-size:14px}
+dialog{border:0;padding:0;background:transparent;max-width:min(94vw,620px)}
+dialog::backdrop{background:rgba(10,10,12,.7)}
+dialog img{width:100%;border-radius:14px;display:block}
+dialog p{color:#fff;font-size:14px;margin-top:8px;text-align:center}
+</style>
+<section id="res" hidden>
+  <h2>옵션</h2>
+  <div class="opts">
+    <label>연도<select id="yr"></select></label>
+    <label>제외할 날짜<input type="date" id="ex-d"></label>
+    <button id="ex-add">빼기</button>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="sum" id="sum"></div>
+  <p class="muted" id="note"></p>
+  <div class="save">
+    <button class="pri" id="zip" hidden>10장 한 번에 저장 (ZIP)</button>
+    <span class="muted" id="savehint"></span>
+  </div>
+  <div class="grid" id="grid"></div>
+</section>
+<dialog id="dlg"><img id="dlg-img" alt=""><p>이미지를 길게 누르거나 우클릭해서 저장할 수 있어요. 바깥을 누르면 닫혀요.</p></dialog>
+
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+{
+/* ---------- EXIF ---------- */
+const EXT = /\.(jpe?g|nef|nrw|dng|arw|cr2|tiff?|orf|rw2|pef|raf)$/i;
+class More extends Error { constructor(n) { super('more'); this.n = n } }
+function parse(buf) {
+  const dv = new DataView(buf), L = buf.byteLength;
+  const need = (o, n) => { if (o < 0 || o + n > L) throw new More(o + n + 65536) };
+  let base = 0;
+  need(0, 4);
+  if (dv.getUint16(0) === 0xFFD8) {
+    let p = 2; base = -1;
+    while (true) {
+      need(p, 4);
+      if (dv.getUint8(p) !== 0xFF) return null;
+      const m = dv.getUint8(p + 1);
+      if (m === 0xDA || m === 0xD9) return null;
+      const len = dv.getUint16(p + 2);
+      if (m === 0xE1) { need(p + 4, 6); if (dv.getUint32(p + 4) === 0x45786966) { base = p + 10; break } }
+      p += 2 + len;
+    }
+  } else if (dv.getUint8(0) === 0x46 && dv.getUint8(1) === 0x55) {
+    /* RAF: JPEG 미리보기 안 EXIF */
+    need(84, 8); const off = dv.getUint32(84); need(off, 2);
+    return parse(buf.slice(off));
+  }
+  need(base, 8);
+  const bo = dv.getUint16(base), le = bo === 0x4949;
+  if (!le && bo !== 0x4D4D) return null;
+  const u16 = o => { need(o, 2); return dv.getUint16(o, le) };
+  const u32 = o => { need(o, 4); return dv.getUint32(o, le) };
+  const SZ = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+  const ifd = off => {
+    const o = base + off, n = u16(o), t = {};
+    if (n > 1000) return t;
+    for (let i = 0; i < n; i++) { const e = o + 2 + i * 12; t[u16(e)] = e }
+    return t;
+  };
+  const val = e => {
+    const type = u16(e + 2), cnt = u32(e + 4), tot = (SZ[type] || 1) * cnt;
+    const p = tot <= 4 ? e + 8 : base + u32(e + 8);
+    if (type === 2) { need(p, cnt); let s = []; for (let i = 0; i < cnt; i++) { const c = dv.getUint8(p + i); if (!c) break; s.push(c) } return new TextDecoder().decode(new Uint8Array(s)).trim() }
+    if (type === 3) return u16(p);
+    if (type === 4 || type === 13) return u32(p);
+    if (type === 9) { need(p, 4); return dv.getInt32(p, le) }
+    if (type === 5 || type === 10) { need(p, 8); const a = type === 5 ? dv.getUint32(p, le) : dv.getInt32(p, le), b = type === 5 ? dv.getUint32(p + 4, le) : dv.getInt32(p + 4, le); return b ? a / b : null }
+    if (type === 11) { need(p, 4); return dv.getFloat32(p, le) }
+    if (type === 12) { need(p, 8); return dv.getFloat64(p, le) }
+    if (type === 1 || type === 7) { need(p, 1); return dv.getUint8(p) }
+    return null;
+  };
+  const g = (t, k) => t[k] != null ? val(t[k]) : null;
+  const i0 = ifd(u32(base + 4));
+  const r = { model: g(i0, 0x0110) || '', ori: g(i0, 0x0112) || 1 };
+  const ep = g(i0, 0x8769);
+  if (ep) {
+    const ex = ifd(ep);
+    r.dto = g(ex, 0x9003) || g(i0, 0x0132) || '';
+    r.ss = g(ex, 0x829A); r.fn = g(ex, 0x829D); r.iso = g(ex, 0x8827);
+    r.fl = g(ex, 0x920A); r.fl35 = g(ex, 0xA405); r.lens = g(ex, 0xA434) || '';
+    r.w = g(ex, 0xA002); r.h = g(ex, 0xA003);
+  } else r.dto = g(i0, 0x0132) || '';
+  return r;
+}
+async function meta(f) {
+  let size = Math.min(f.size, 131072);
+  for (let k = 0; k < 8; k++) {
+    try { return parse(await f.slice(0, size).arrayBuffer()) }
+    catch (e) {
+      if (e instanceof More && size < f.size && size < 33554432) { size = Math.min(f.size, Math.max(e.n, size * 2)); continue }
+      return null;
+    }
+  }
+  return null;
+}
+const TOK = /(_?[a-z]{3}_?\d{4}(?:-\d+)?)/;
+const stemOf = n => n.toLowerCase().replace(/\.[^.]+$/, '');
+const tokOf = n => { const m = n.toLowerCase().match(TOK); return m ? m[1] : null };
+const tms = s => { const m = /^(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)/.exec(s || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null };
+
+/* ---------- 폴더 고르기 ---------- */
+const files = { o: [], s: [] };
+const $ = id => document.getElementById(id);
+function setFiles(k, list) {
+  files[k] = list.filter(f => EXT.test(f.name));
+  const root = (list[0] && (list[0].webkitRelativePath || list[0]._rel || '').split('/')[0]) || '선택한 폴더';
+  $('v-' + k).textContent = files[k].length.toLocaleString() + '장';
+  $('s-' + k).textContent = root + ' · 사진 파일 ' + files[k].length.toLocaleString() + '개' + (list.length > files[k].length ? ` (그 밖의 파일 ${(list.length - files[k].length).toLocaleString()}개는 건너뜀)` : '');
+  $('pk-' + k).classList.add('done');
+  $('go').disabled = !(files.o.length && files.s.length);
+  if (!$('go').disabled) $('msg').textContent = '준비됐어요. 분석하기를 누르세요.';
+}
+for (const k of ['o', 's']) {
+  $('in-' + k).addEventListener('change', e => setFiles(k, [...e.target.files]));
+  const pk = $('pk-' + k);
+  pk.addEventListener('dragover', e => { e.preventDefault(); pk.classList.add('over') });
+  pk.addEventListener('dragleave', () => pk.classList.remove('over'));
+  pk.addEventListener('drop', async e => {
+    e.preventDefault(); pk.classList.remove('over');
+    const ents = [...e.dataTransfer.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    const out = [];
+    const walk = async (en, path) => {
+      if (en.isFile) { const f = await new Promise((ok, no) => en.file(ok, no)); f._rel = path + f.name; out.push(f) }
+      else if (en.isDirectory) {
+        const rd = en.createReader(); let batch;
+        do { batch = await new Promise((ok, no) => rd.readEntries(ok, no)); for (const c of batch) await walk(c, path + en.name + '/') } while (batch.length);
+      }
+    };
+    $('s-' + k).textContent = '파일 목록을 읽는 중…';
+    for (const en of ents) await walk(en, '');
+    setFiles(k, out);
+  });
+}
+
+/* ---------- 분석 ---------- */
+let SHOTS = [], UNMATCH = 0, SELFILES = 0, UNREAD = 0;
+async function readAll(list, label, done0, total) {
+  const out = new Array(list.length); let i = 0, done = 0;
+  const worker = async () => {
+    while (i < list.length) {
+      const j = i++; const f = list[j];
+      let m = null; try { m = await meta(f) } catch (e) { m = null }
+      out[j] = m ? Object.assign(m, { name: f.name }) : { name: f.name, bad: true };
+      if (++done % 40 === 0) { $('barb').style.width = ((done0 + done) / total * 100).toFixed(1) + '%'; $('msg').textContent = `${label} EXIF 읽는 중 ${done.toLocaleString()} / ${list.length.toLocaleString()}` }
+    }
+  };
+  await Promise.all(Array.from({ length: 12 }, worker));
+  return out;
+}
+$('go').addEventListener('click', async () => {
+  $('go').disabled = true; $('bar').hidden = false;
+  const total = files.o.length + files.s.length;
+  const O = await readAll(files.o, '촬영본', 0, total);
+  const Sx = await readAll(files.s, '셀렉본', files.o.length, total);
+  $('msg').textContent = '짝 맞추는 중…';
+  const shots = new Map(), byTok = new Map(), byDto = new Map();
+  UNREAD = 0;
+  for (const r of O) {
+    if (r.bad || !tms(r.dto)) { UNREAD++; continue }
+    const key = (tokOf(r.name) || stemOf(r.name)) + '|' + r.dto.slice(0, 19);
+    const old = shots.get(key);
+    if (old) { for (const f of ['lens', 'fl', 'fl35', 'fn', 'ss', 'iso']) if (old[f] == null || old[f] === '') old[f] = r[f]; continue }
+    r.t = tms(r.dto); r.sel = false; shots.set(key, r);
+    const tk = tokOf(r.name); if (tk) { if (!byTok.has(tk)) byTok.set(tk, []); byTok.get(tk).push(r) }
+    const d = r.dto.slice(0, 19); if (!byDto.has(d)) byDto.set(d, []); byDto.get(d).push(r);
+  }
+  UNMATCH = 0; SELFILES = Sx.length;
+  for (const r of Sx) {
+    const tk = tokOf(r.name), cand = tk ? (byTok.get(tk) || []) : [], t = r.bad ? null : tms(r.dto);
+    let hit = null;
+    if (t != null) hit = cand.find(c => Math.abs(c.t - t) < 2000) || null;
+    if (!hit && cand.length === 1) hit = cand[0];
+    if (!hit && !cand.length && t != null) { const d = byDto.get(r.dto.slice(0, 19)); if (d) hit = d[0] }
+    if (hit) hit.sel = true; else UNMATCH++;
+  }
+  SHOTS = [...shots.values()];
+  $('barb').style.width = '100%';
+  const yc = {}; for (const s of SHOTS) yc[s.dto.slice(0, 4)] = (yc[s.dto.slice(0, 4)] || 0) + 1;
+  const ys = Object.keys(yc).sort().reverse();
+  const best = ys.slice().sort((a, b) => yc[b] - yc[a])[0];
+  $('yr').innerHTML = '';
+  for (const y of ys) { const o = document.createElement('option'); o.value = y; o.textContent = `${y}년 (${yc[y].toLocaleString()}장)`; $('yr').append(o) }
+  if (ys.length > 1) { const o = document.createElement('option'); o.value = 'all'; o.textContent = '전체'; $('yr').append(o) }
+  $('yr').value = best || 'all';
+  $('msg').textContent = `완료. 촬영본 ${O.length.toLocaleString()}개, 셀렉본 ${Sx.length.toLocaleString()}개를 읽었어요.`;
+  $('go').disabled = false; $('res').hidden = false;
+  await render();
+  $('res').scrollIntoView({ behavior: 'smooth' });
+});
+
+/* ---------- 옵션 ---------- */
+const EXD = new Set();
+function chips() {
+  const c = $('chips'); c.innerHTML = '';
+  for (const d of [...EXD].sort()) {
+    const b = document.createElement('button'); b.className = 'chip'; b.textContent = d + ' ✕'; b.setAttribute('aria-label', d + ' 다시 넣기');
+    b.addEventListener('click', () => { EXD.delete(d); chips(); render() }); c.append(b);
+  }
+}
+$('ex-add').addEventListener('click', () => { const v = $('ex-d').value; if (v) { EXD.add(v); $('ex-d').value = ''; chips(); render() } });
+$('yr').addEventListener('change', render);
+
+/* ---------- 집계 ---------- */
+const bin = (v, edges, labels) => { if (v == null || isNaN(v)) return null; for (let i = 0; i < edges.length; i++) if (v <= edges[i]) return labels[i]; return labels[labels.length - 1] };
+function tally(S, key, order) {
+  const n = {}, s = {};
+  for (const r of S) { const k = key(r); if (k == null) continue; n[k] = (n[k] || 0) + 1; s[k] = (s[k] || 0) + (r.sel ? 1 : 0) }
+  const ks = order ? order.filter(k => n[k]) : Object.keys(n);
+  return ks.map(k => [k, n[k], s[k]]);
+}
+const cleanLens = l => l.replace(/^NIKKOR Z\s*/i, '').replace(/^Viltrox AF\s*/i, 'Viltrox ').replace(/^(Canon|Sony|SONY|FUJIFILM|SIGMA|TAMRON)\s+/, '');
+function compute() {
+  const y = $('yr').value;
+  const S = SHOTS.filter(r => (y === 'all' || r.dto.startsWith(y)) && !EXD.has(r.dto.slice(0, 10).replace(/:/g, '-')));
+  for (const r of S) {
+    r.flv = r.fl35 || r.fl || null;
+    const m = r.dto; r.hour = +m.slice(11, 13); r.mon = +m.slice(5, 7);
+    r.wd = (new Date(+m.slice(0, 4), +m.slice(5, 7) - 1, +m.slice(8, 10)).getDay() + 6) % 7;
+    r.vert = [5, 6, 7, 8].includes(r.ori) || (r.ori === 1 && r.w && r.h && r.h > r.w);
+  }
+  const D = { N: S.length, S: S.reduce((a, r) => a + r.sel, 0) };
+  D.angle = tally(S, r => bin(r.flv, [20.5, 30.5, 40.5, 60.5, 105.5, 200.5], ['~20mm', '21–30mm', '31–40mm', '41–60mm', '61–105mm', '106–200mm', '200mm 이상']), ['~20mm', '21–30mm', '31–40mm', '41–60mm', '61–105mm', '106–200mm', '200mm 이상']);
+  D.focal = tally(S, r => r.flv ? Math.round(r.flv) + 'mm' : null).filter(x => x[2] > 0).sort((a, b) => b[2] - a[2]).slice(0, 5);
+  D.lens = tally(S, r => r.lens ? cleanLens(r.lens) : null).sort((a, b) => b[2] - a[2] || b[1] - a[1]).slice(0, 9);
+  D.ap = tally(S, r => bin(r.fn, [1.85, 2.85, 5.65, 8.05], ['f/1.8 이하', 'f/2–2.8', 'f/3.2–5.6', 'f/6.3–8', 'f/9 이상']), ['f/1.8 이하', 'f/2–2.8', 'f/3.2–5.6', 'f/6.3–8', 'f/9 이상']);
+  D.hour = Array.from({ length: 24 }, () => [0, 0]); for (const r of S) { D.hour[r.hour][0]++; D.hour[r.hour][1] += r.sel }
+  D.ori = [['가로', 0, 0], ['세로', 0, 0]]; for (const r of S) { const o = D.ori[r.vert ? 1 : 0]; o[1]++; o[2] += r.sel }
+  D.iso = tally(S, r => bin(r.iso, [200, 800], ['ISO 200 이하', 'ISO 250–800', 'ISO 1000 이상']), ['ISO 200 이하', 'ISO 250–800', 'ISO 1000 이상']);
+  D.ss = tally(S, r => r.ss ? bin(r.ss, [1 / 501, 1 / 124.5, 1 / 29.5], ['1/500초보다 빠름', '1/125–1/500초', '1/30–1/125초', '1/30초보다 느림']) : null, ['1/500초보다 빠름', '1/125–1/500초', '1/30–1/125초', '1/30초보다 느림']);
+  D.mon = Array.from({ length: 12 }, (_, i) => [(i + 1) + '월', 0, 0]); for (const r of S) { D.mon[r.mon - 1][1]++; D.mon[r.mon - 1][2] += r.sel }
+  D.wd = '월화수목금토일'.split('').map(k => [k, 0, 0]); for (const r of S) { D.wd[r.wd][1]++; D.wd[r.wd][2] += r.sel }
+  return D;
+}
+
+/* ---------- 그리기 (1200×1600) ---------- */
+const W = 1200, H = 1600, L = 100, R = 1100;
+const C = { paper: '#F6F5F1', ink: '#16181C', grey: '#8A8F98', hair: '#E2E1DC', bar: '#C5CBD6', acc: '#2B4ACB', dark: '#5B6475' };
+const WT = { r: 400, m: 500, s: 600, b: 700 };
+const fmt = n => Math.round(n).toLocaleString('en-US');
+function mk() { const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'); x.fillStyle = C.paper; x.fillRect(0, 0, W, H); return [cv, x] }
+function T(x, X, Y, s, size, col = C.ink, w = 'r', al = 'left') {
+  x.font = `${WT[w]} ${size}px Pretendard`; const tw = x.measureText(s).width;
+  x.fillStyle = col; x.fillText(s, al === 'left' ? X : al === 'right' ? X - tw : X - tw / 2, Y); return tw;
+}
+function RR(x, X, Y, w, h, col, r = 0) {
+  if (w <= .3 || h <= .3) return; r = Math.min(r, w / 2, h / 2);
+  x.fillStyle = col; x.beginPath(); x.roundRect ? x.roundRect(X, Y, w, h, r) : x.rect(X, Y, w, h); x.fill();
+}
+function CB(x, X, base, w, h, col) {
+  if (h <= .5) return; const r = Math.min(w / 2, 8, h);
+  x.fillStyle = col; x.beginPath(); x.moveTo(X, base); x.lineTo(X, base - h + r); x.arcTo(X, base - h, X + r, base - h, r);
+  x.lineTo(X + w - r, base - h); x.arcTo(X + w, base - h, X + w, base - h + r, r); x.lineTo(X + w, base); x.closePath(); x.fill();
+}
+const title = (x, s, y = 190) => T(x, L, y, s, 68, C.ink, 'b');
+const argmax = (a, f) => a.reduce((bi, v, i) => f(v) > f(a[bi]) ? i : bi, 0);
+function stacked(x, rows, y0, rh, bh = 20, ns = 30, bmax = 600) {
+  if (!rows.length) return; const mx = Math.max(1, ...rows.map(r => r[2])); const hi = argmax(rows, r => r[2]);
+  rows.forEach(([k, n, s], i) => {
+    const y = y0 + i * rh, col = i === hi ? C.acc : C.bar;
+    T(x, L, y, k, ns, C.ink, 'm');
+    const by = y + 28, bw = Math.max(bmax * s / mx, 8); RR(x, L, by, bw, bh, col, bh / 2);
+    const X = L + bw + 22, tc = i === hi ? C.acc : C.ink;
+    const w1 = T(x, X, by + bh + 4, fmt(s), 42, tc, 's'); const w2 = T(x, X + w1 + 4, by + bh + 2, '장', 24, tc, 'm');
+    T(x, X + w1 + w2 + 18, by + bh + 2, '촬영 ' + fmt(n), 24, C.grey, 'm');
+  });
+}
+function cols(x, rows, base, ph, bw, sub = true, lab = 26, val = 28) {
+  const slot = (R - L) / rows.length, mx = Math.max(1, ...rows.map(r => r[2])), hi = argmax(rows, r => r[2]);
+  RR(x, L, base, R - L, 2, C.hair);
+  rows.forEach(([k, n, s], i) => {
+    const cx = L + slot * i + slot / 2, h = ph * s / mx, on = i === hi && s > 0;
+    CB(x, cx - bw / 2, base, bw, h, on ? C.acc : C.bar);
+    T(x, cx, base - h - 18, fmt(s), val, on ? C.acc : C.ink, 's', 'center');
+    T(x, cx, base + 46, k, lab, C.ink, 'm', 'center');
+    if (sub) T(x, cx, base + 84, '촬영 ' + fmt(n), 22, C.grey, 'm', 'center');
+  });
+}
+const PAGES = [
+  ['표지', (x, D) => {
+    T(x, L, 430, '촬영', 36, C.grey, 'm');
+    let w = T(x, L - 8, 610, fmt(D.N), 190, C.ink, 's'); T(x, L + w + 6, 610, '장', 52, C.ink);
+    T(x, L, 790, '셀렉', 36, C.grey, 'm');
+    w = T(x, L - 8, 970, fmt(D.S), 190, C.acc, 's'); T(x, L + w + 6, 970, '장', 52, C.acc);
+    const f = D.N ? D.S / D.N : 0; RR(x, L, 1070, R - L, 16, C.bar, 8); RR(x, L, 1070, (R - L) * f, 16, C.acc, 8);
+    T(x, Math.max(L + 120, L + (R - L) * f), 1044, (f * 100).toFixed(1) + '%', 34, C.acc, 's', 'right');
+  }],
+  ['화각', (x, D) => {
+    title(x, '화각'); const n = D.angle.length; const rh = Math.min(128, n > 1 ? 690 / (n - 1) : 128);
+    stacked(x, D.angle, 330, rh);
+    if (!D.focal.length) return;
+    RR(x, L, 1120, R - L, 1.5, C.hair); T(x, L, 1190, '많이 쓴 초점거리', 28, C.grey, 'm');
+    D.focal.forEach(([k, n, s], j) => {
+      const X = L + (j % 3) * 340, Y = 1270 + Math.floor(j / 3) * 150;
+      T(x, X, Y, k, 48, j === 0 ? C.acc : C.ink, 's'); T(x, X, Y + 46, `셀렉 ${fmt(s)}  ·  촬영 ${fmt(n)}`, 24, C.grey, 'm');
+    });
+  }],
+  ['렌즈', (x, D) => { title(x, '렌즈'); stacked(x, D.lens, 320, 135, 18, 28) }],
+  ['조리개', (x, D) => { title(x, '조리개'); cols(x, D.ap, 1250, 800, 120, true, 28, 40) }],
+  ['시간대', (x, D) => {
+    title(x, '가장 많이 촬영한 시간대', 180);
+    const slot = (R - L) / 24, bw = slot * .64;
+    [['촬영', 0, C.bar, 520], ['셀렉', 1, C.acc, 880]].forEach(([lab, idx, col, base], row) => {
+      const ph = 220; T(x, L, base - ph - 40, lab, 30, C.grey, 'm');
+      const mx = Math.max(1, ...D.hour.map(v => v[idx])); RR(x, L, base, R - L, 2, C.hair);
+      const top = argmax(D.hour, v => v[idx]);
+      for (let h = 0; h < 24; h++) {
+        const v = D.hour[h][idx]; CB(x, L + slot * h + (slot - bw) / 2, base, bw, ph * v / mx, row ? col : (h === top ? C.dark : C.bar));
+        if (h % 3 === 0) T(x, L + slot * h + slot / 2, base + 38, h + '시', 24, C.grey, 'm', 'center');
+      }
+      const tv = D.hour[top][idx]; if (tv) T(x, L + slot * top + slot / 2, base - ph * tv / mx - 16, fmt(tv), 30, row ? C.acc : C.ink, 's', 'center');
+    });
+    const rk = D.hour.map((v, h) => [h, v[0], v[1]]).filter(v => v[1]).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    T(x, L, 1030, '많이 찍은 시간', 28, C.grey, 'm');
+    rk.forEach(([h, n, s], i) => {
+      const y = 1100 + i * 76; RR(x, L, y - 46, R - L, 1, C.hair);
+      T(x, L, y + 6, h + '시', 34, C.ink, 's'); T(x, 820, y + 8, fmt(n), 38, C.ink, 's', 'right'); T(x, 826, y + 6, '장', 24, C.ink, 'm');
+      T(x, R, y + 6, '셀렉 ' + fmt(s), 28, C.acc, 'm', 'right');
+    });
+  }],
+  ['방향', (x, D) => {
+    title(x, '방향'); const rows = D.ori, tot = rows[0][2] + rows[1][2], hi = rows[1][2] > rows[0][2] ? 1 : 0;
+    rows.forEach(([k, n, s], i) => {
+      const y = 470 + i * 400, col = i === hi ? C.acc : C.ink; const [iw, ih] = k === '가로' ? [60, 40] : [34, 50];
+      x.strokeStyle = col; x.lineWidth = 3.5; x.strokeRect(L + 2, y - ih, iw, ih);
+      T(x, L + iw + 20, y - 6, k, 36, C.grey, 'm');
+      const w = T(x, L - 8, y + 200, fmt(s), 190, col, 's'); T(x, L + w + 6, y + 200, '장', 52, col);
+      T(x, L, y + 262, `촬영 ${fmt(n)}장`, 30, C.grey, 'm');
+    });
+    if (!tot) return; const w0 = (R - L) * rows[0][2] / tot;
+    RR(x, L, 1330, w0 - 4, 20, hi === 0 ? C.acc : C.bar, 10); RR(x, L + w0 + 4, 1330, (R - L) - w0 - 4, 20, hi === 1 ? C.acc : C.bar, 10);
+    T(x, L, 1412, `가로 ${(rows[0][2] / tot * 100).toFixed(1)}%`, 34, hi === 0 ? C.acc : C.ink, 's');
+    T(x, R, 1412, `세로 ${(rows[1][2] / tot * 100).toFixed(1)}%`, 34, hi === 1 ? C.acc : C.ink, 's', 'right');
+  }],
+  ['ISO', (x, D) => { title(x, 'ISO'); stacked(x, D.iso, 470, 280, 26, 34) }],
+  ['셔터속도', (x, D) => { title(x, '셔터 속도'); stacked(x, D.ss, 430, 250, 26, 34) }],
+  ['월별', (x, D) => { title(x, '월별'); cols(x, D.mon, 1250, 800, 56, false, 24, 28) }],
+  ['요일', (x, D) => { title(x, '요일'); cols(x, D.wd, 1250, 800, 84, true, 32, 38) }],
+];
+
+let BLOBS = [], URLS = [], fontsReady = null;
+async function render() {
+  if (!SHOTS.length) return;
+  fontsReady = fontsReady || Promise.all(Object.values(WT).map(w => document.fonts.load(`${w} 40px Pretendard`, '촬영셀렉장0123456789%')));
+  try { await fontsReady } catch (e) { }
+  const D = compute();
+  $('sum').innerHTML = '';
+  for (const [lab, v, a] of [['촬영', D.N, 0], ['셀렉', D.S, 1], ['셀렉 비율', D.N ? (D.S / D.N * 100).toFixed(1) + '%' : '–', 1]]) {
+    const d = document.createElement('div'); if (a) d.className = 'a';
+    const b = document.createElement('b'); b.textContent = typeof v === 'number' ? fmt(v) : v;
+    const s = document.createElement('span'); s.textContent = lab; d.append(b, s); $('sum').append(d);
+  }
+  const notes = [];
+  if (UNMATCH) notes.push(`셀렉본 ${fmt(SELFILES)}개 중 ${fmt(UNMATCH)}개는 촬영본에서 짝을 못 찾았어요.`);
+  if (UNREAD) notes.push(`촬영 시각을 읽을 수 없는 촬영본 ${fmt(UNREAD)}개는 뺐어요.`);
+  notes.push('같은 장면의 RAW와 JPG는 한 장으로 세요.');
+  $('note').textContent = notes.join(' ');
+  URLS.forEach(u => URL.revokeObjectURL(u)); BLOBS = []; URLS = [];
+  const grid = $('grid'); grid.innerHTML = '';
+  for (let i = 0; i < PAGES.length; i++) {
+    const [nm, fn] = PAGES[i]; const [cv, x] = mk(); fn(x, D);
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+    const url = URL.createObjectURL(blob); BLOBS.push([`${String(i + 1).padStart(2, '0')}_${nm}.png`, blob]); URLS.push(url);
+    const card = document.createElement('div'); card.className = 'card';
+    const img = document.createElement('img'); img.src = url; img.alt = nm; img.addEventListener('click', () => { $('dlg-img').src = url; $('dlg').showModal() });
+    const row = document.createElement('div'); const t = document.createElement('span'); t.textContent = `${i + 1}. ${nm}`; row.append(t);
+    if (DL) { const b = document.createElement('button'); b.textContent = '저장'; b.addEventListener('click', () => save(BLOBS[i][0], blob, b)); row.append(b) }
+    card.append(img, row); grid.append(card);
+  }
+}
+$('dlg').addEventListener('click', () => $('dlg').close());
+
+/* ---------- 저장 ---------- */
+let DL = null;
+function hint() { $('savehint').textContent = DL ? '' : '이미지를 눌러 크게 본 뒤 길게 누르거나 우클릭해서 저장하세요.' }
+hint();
+DL = { save: async ({ filename, data }) => { const u = URL.createObjectURL(data); const a = document.createElement('a'); a.href = u; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 10000) } };
+$('zip').hidden = false; hint();
+async function save(name, data, btn) {
+  try { await DL.save({ filename: name, data }); if (btn) btn.textContent = '저장됨' }
+  catch (e) {
+    const c = e && e.code;
+    if (c === 'declined') return;
+    if (c === 'rate_limited') { $('savehint').textContent = '잠시 뒤 다시 눌러 주세요.'; return }
+    DL = null; $('zip').hidden = true; hint();
+  }
+}
+$('zip').addEventListener('click', async () => {
+  if (!window.JSZip) { $('savehint').textContent = 'ZIP 도구를 불러오지 못했어요. 이미지를 한 장씩 저장해 주세요.'; return }
+  const z = new JSZip(); for (const [n, b] of BLOBS) z.file(n, b);
+  const blob = await z.generateAsync({ type: 'blob' });
+  save(`셀렉 리포트 ${$('yr').value === 'all' ? '전체' : $('yr').value}.zip`, blob);
+});
+window.__test = { parse, compute, setFiles };
+}
+</script>
+</body>
+</html>
